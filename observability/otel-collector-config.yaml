@@ -1,0 +1,48 @@
+# Collector centraliza a coleta de traces/metrics/logs vindos de cada microsserviço
+# e os exporta para os back-ends de observabilidade (Jaeger para tracing, Prometheus
+# para métricas). Cada serviço precisa apenas do SDK do OpenTelemetry instrumentando
+# as chamadas HTTP de entrada/saída (auto-instrumentação do Flask + requests cobre
+# a maior parte do trabalho) e apontar o OTLP exporter para este Collector.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch: {}
+  # Adiciona atributos comuns (nome do serviço, versão) aos spans que chegam sem eles
+  resource:
+    attributes:
+      - key: deployment.environment
+        value: production
+        action: upsert
+
+exporters:
+  # Tracing distribuído: cada requisição (ex.: POST /pedidos) gera um trace que
+  # atravessa api-gateway -> pedidos-service -> estoque-service/pagamentos-service,
+  # permitindo identificar em qual "salto" está a latência ou o erro.
+  otlp/jaeger:
+    endpoint: jaeger-collector:4317
+    tls:
+      insecure: true
+
+  prometheus:
+    endpoint: 0.0.0.0:8889
+
+  logging:
+    verbosity: basic
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [resource, batch]
+      exporters: [otlp/jaeger, logging]
+    metrics:
+      receivers: [otlp]
+      processors: [resource, batch]
+      exporters: [prometheus, logging]

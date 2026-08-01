@@ -1,0 +1,106 @@
+version: "3.9"
+
+# Ambiente de desenvolvimento local da plataforma "Pedidos Veloz".
+# Sobe com um único comando: docker compose up --build
+# Todos os serviços trafegam na rede interna "pedidos-net"; apenas o API Gateway
+# e o Postgres (para debug) expõem portas no host.
+
+services:
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: pv-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-pedidos_veloz}
+      POSTGRES_USER: ${DB_USER:-pedidos_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-changeme}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - pedidos-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-pedidos_user} -d ${DB_NAME:-pedidos_veloz}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  estoque-service:
+    build: ./estoque-service
+    container_name: pv-estoque
+    restart: unless-stopped
+    environment:
+      PORT: 5003
+    networks:
+      - pedidos-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5003/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  pagamentos-service:
+    build: ./pagamentos-service
+    container_name: pv-pagamentos
+    restart: unless-stopped
+    environment:
+      PORT: 5002
+      FALHA_SIMULADA_PCT: ${FALHA_SIMULADA_PCT:-0.05}
+    networks:
+      - pedidos-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5002/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  pedidos-service:
+    build: ./pedidos-service
+    container_name: pv-pedidos
+    restart: unless-stopped
+    environment:
+      PORT: 5001
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-pedidos_veloz}
+      DB_USER: ${DB_USER:-pedidos_user}
+      DB_PASSWORD: ${DB_PASSWORD:-changeme}
+      ESTOQUE_URL: http://estoque-service:5003
+      PAGAMENTOS_URL: http://pagamentos-service:5002
+    depends_on:
+      postgres:
+        condition: service_healthy
+      estoque-service:
+        condition: service_started
+      pagamentos-service:
+        condition: service_started
+    networks:
+      - pedidos-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5001/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  api-gateway:
+    build: ./api-gateway
+    container_name: pv-gateway
+    restart: unless-stopped
+    environment:
+      PORT: 8080
+      PEDIDOS_URL: http://pedidos-service:5001
+    depends_on:
+      - pedidos-service
+    ports:
+      - "8080:8080"
+    networks:
+      - pedidos-net
+
+networks:
+  pedidos-net:
+    driver: bridge
+
+volumes:
+  pg_data:

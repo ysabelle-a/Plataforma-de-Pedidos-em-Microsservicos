@@ -1,0 +1,21 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # Descoberta automática de todos os Pods do namespace pedidos-veloz que expõem /metrics
+  - job_name: "pedidos-veloz-pods"
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: ["pedidos-veloz"]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        target_label: app
+      - source_labels: [__address__]
+        regex: "(.+):(?:\\d+)"
+        target_label: __address_no_port__
+
+  - job_name: "otel-collector"
+    static_configs:
+      - targets: ["otel-collector:8889"]

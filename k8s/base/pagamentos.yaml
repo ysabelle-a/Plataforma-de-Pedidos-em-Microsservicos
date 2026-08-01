@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pagamentos-service
+  namespace: pedidos-veloz
+  labels:
+    app: pagamentos-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: pagamentos-service
+  template:
+    metadata:
+      labels:
+        app: pagamentos-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: pagamentos-service
+          image: registry.example.com/pedidos-veloz/pagamentos-service:1.0.0
+          ports:
+            - containerPort: 5002
+          envFrom:
+            - configMapRef: { name: pedidos-veloz-config }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits: { cpu: "300m", memory: "256Mi" }
+          readinessProbe:
+            httpGet: { path: /readyz, port: 5002 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: 5002 }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pagamentos-service
+  namespace: pedidos-veloz
+spec:
+  selector:
+    app: pagamentos-service
+  ports:
+    - port: 5002
+      targetPort: 5002

@@ -1,0 +1,99 @@
+# Por padrão, o Kubernetes permite qualquer Pod falar com qualquer Pod (rede "flat").
+# Aplicamos "default deny" e liberamos apenas os fluxos estritamente necessários,
+# reduzindo a superfície de ataque em caso de comprometimento de um serviço.
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: pedidos-veloz
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway-to-pedidos
+  namespace: pedidos-veloz
+spec:
+  podSelector:
+    matchLabels: { app: pedidos-service }
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { app: api-gateway } }
+      ports:
+        - port: 5001
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-pedidos-to-estoque-pagamentos-db
+  namespace: pedidos-veloz
+spec:
+  podSelector:
+    matchLabels: { app: pedidos-service }
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { app: estoque-service } }
+      ports:
+        - port: 5003
+    - to:
+        - podSelector: { matchLabels: { app: pagamentos-service } }
+      ports:
+        - port: 5002
+    - to:
+        - podSelector: { matchLabels: { app: postgres } }
+      ports:
+        - port: 5432
+    - to:  # DNS
+        - namespaceSelector: {}
+      ports:
+        - port: 53
+          protocol: UDP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-gateway
+  namespace: pedidos-veloz
+spec:
+  podSelector:
+    matchLabels: { app: api-gateway }
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - {}  # tráfego externo via Ingress Controller
+  egress:
+    - to:
+        - podSelector: { matchLabels: { app: pedidos-service } }
+      ports:
+        - port: 5001
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - port: 53
+          protocol: UDP
+---
+# Garante que, durante manutenções/drenagem de nós, sempre reste ao menos 1 réplica no ar
+# por serviço — reforça a estratégia de rolling update sem indisponibilidade.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: api-gateway-pdb
+  namespace: pedidos-veloz
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: api-gateway }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: pedidos-service-pdb
+  namespace: pedidos-veloz
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: pedidos-service }

@@ -1,0 +1,147 @@
+name: CI/CD - Pedidos Veloz
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAMESPACE: ${{ github.repository_owner }}/pedidos-veloz
+
+jobs:
+
+  # ---------- 1) Lint + testes: roda em toda PR e todo push ----------
+  test:
+    name: Lint & Testes
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [api-gateway, pedidos-service, pagamentos-service, estoque-service]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependências
+        working-directory: ${{ matrix.service }}
+        run: |
+          pip install --no-cache-dir -r requirements.txt
+          pip install --no-cache-dir flake8 pytest
+
+      - name: Lint (flake8)
+        working-directory: ${{ matrix.service }}
+        run: flake8 app.py --max-line-length=120
+
+      - name: Testes (pytest, se existirem)
+        working-directory: ${{ matrix.service }}
+        run: |
+          if [ -d tests ]; then pytest -q; else echo "sem testes automatizados neste serviço ainda"; fi
+
+  # ---------- 2) Scan de segurança da imagem (opcional, mas recomendado) ----------
+  security-scan:
+    name: Scan de vulnerabilidades (Trivy)
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [api-gateway, pedidos-service, pagamentos-service, estoque-service]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build local para scan
+        run: docker build -t scan-${{ matrix.service }}:ci ./${{ matrix.service }}
+
+      - name: Trivy scan
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          image-ref: scan-${{ matrix.service }}:ci
+          severity: "CRITICAL,HIGH"
+          exit-code: "0"   # não quebra o pipeline no MVP; recomenda-se "1" em produção madura
+
+  # ---------- 3) Build + publicação das imagens (apenas na branch main) ----------
+  build-and-push:
+    name: Build & Push das imagens
+    needs: [test, security-scan]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        service: [api-gateway, pedidos-service, pagamentos-service, estoque-service]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Login no registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build e push com tag = SHA do commit (imutável) e "latest"
+        uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.service }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.service }}:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.service }}:latest
+
+  # ---------- 4) Deploy no cluster (staging automático; produção com aprovação manual) ----------
+  deploy-staging:
+    name: Deploy em Staging
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Autenticar no cluster
+        run: echo "${{ secrets.KUBE_CONFIG_STAGING }}" | base64 -d > kubeconfig.yaml
+
+      - name: Atualizar imagens e aplicar manifests (rolling update)
+        env:
+          KUBECONFIG: kubeconfig.yaml
+        run: |
+          cd k8s/base
+          kustomize edit set image \
+            registry.example.com/pedidos-veloz/api-gateway=${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-api-gateway:${{ github.sha }} \
+            registry.example.com/pedidos-veloz/pedidos-service=${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-pedidos-service:${{ github.sha }} \
+            registry.example.com/pedidos-veloz/pagamentos-service=${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-pagamentos-service:${{ github.sha }} \
+            registry.example.com/pedidos-veloz/estoque-service=${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-estoque-service:${{ github.sha }}
+          kubectl apply -k .
+          kubectl rollout status deployment/api-gateway -n pedidos-veloz --timeout=120s
+          kubectl rollout status deployment/pedidos-service -n pedidos-veloz --timeout=120s
+
+  # ---------- 5) Deploy em produção — requer aprovação manual (gate) via Environment protegido ----------
+  deploy-production:
+    name: Deploy em Produção
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    environment: production   # configure "required reviewers" nas Settings > Environments do GitHub
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Autenticar no cluster de produção
+        run: echo "${{ secrets.KUBE_CONFIG_PROD }}" | base64 -d > kubeconfig.yaml
+
+      - name: Aplicar manifests em produção (rolling update)
+        env:
+          KUBECONFIG: kubeconfig.yaml
+        run: |
+          cd k8s/base
+          kubectl apply -k .
+          kubectl rollout status deployment/api-gateway -n pedidos-veloz --timeout=180s
+          kubectl rollout status deployment/pedidos-service -n pedidos-veloz --timeout=180s

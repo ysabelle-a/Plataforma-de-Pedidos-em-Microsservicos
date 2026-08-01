@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pedidos-service
+  namespace: pedidos-veloz
+  labels:
+    app: pedidos-service
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: pedidos-service
+  template:
+    metadata:
+      labels:
+        app: pedidos-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: pedidos-service
+          image: registry.example.com/pedidos-veloz/pedidos-service:1.0.0
+          ports:
+            - containerPort: 5001
+          envFrom:
+            - configMapRef: { name: pedidos-veloz-config }
+          env:
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef: { name: pedidos-veloz-secrets, key: DB_USER }
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: pedidos-veloz-secrets, key: DB_PASSWORD }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: "150m", memory: "192Mi" }
+            limits: { cpu: "500m", memory: "384Mi" }
+          readinessProbe:
+            httpGet: { path: /readyz, port: 5001 }
+            initialDelaySeconds: 8
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: 5001 }
+            initialDelaySeconds: 15
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pedidos-service
+  namespace: pedidos-veloz
+spec:
+  selector:
+    app: pedidos-service
+  ports:
+    - port: 5001
+      targetPort: 5001
