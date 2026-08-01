@@ -1,6 +1,3 @@
-# Por padrão, o Kubernetes permite qualquer Pod falar com qualquer Pod (rede "flat").
-# Aplicamos "default deny" e liberamos apenas os fluxos estritamente necessários,
-# reduzindo a superfície de ataque em caso de comprometimento de um serviço.
 
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -64,7 +61,7 @@ spec:
     matchLabels: { app: api-gateway }
   policyTypes: ["Ingress", "Egress"]
   ingress:
-    - {}  # tráfego externo via Ingress Controller
+    - {} 
   egress:
     - to:
         - podSelector: { matchLabels: { app: pedidos-service } }
@@ -76,8 +73,7 @@ spec:
         - port: 53
           protocol: UDP
 ---
-# Garante que, durante manutenções/drenagem de nós, sempre reste ao menos 1 réplica no ar
-# por serviço — reforça a estratégia de rolling update sem indisponibilidade.
+
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:

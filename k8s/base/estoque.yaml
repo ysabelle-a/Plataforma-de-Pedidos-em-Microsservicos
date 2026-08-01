@@ -21,7 +21,6 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: estoque-service
-          # Substitua pelo registry real, ex.: ghcr.io/sua-org/pedidos-veloz-estoque:1.0.0
           image: registry.example.com/pedidos-veloz/estoque-service:1.0.0
           ports:
             - containerPort: 5003

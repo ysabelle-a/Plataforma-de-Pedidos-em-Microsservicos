@@ -4,8 +4,6 @@ metadata:
   name: pedidos-veloz
   labels:
     app.kubernetes.io/part-of: pedidos-veloz
-    # Pod Security Standards aplicado a nível de namespace (substitui o antigo PodSecurityPolicy).
-    # "restricted" bloqueia containers root, hostPath, capabilities extras, etc.
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/audit: restricted
     pod-security.kubernetes.io/warn: restricted

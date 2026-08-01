@@ -11,6 +11,3 @@ resources:
   - api-gateway.yaml
   - hpa.yaml
   - network-policy.yaml
-# Nota: secret.example.yaml propositalmente NÃO está listado aqui.
-# O Secret real deve ser criado via `kubectl create secret` (ver README) ou por um
-# Secrets Operator, nunca aplicado a partir de um YAML versionado no Git.

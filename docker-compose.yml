@@ -1,10 +1,5 @@
 version: "3.9"
 
-# Ambiente de desenvolvimento local da plataforma "Pedidos Veloz".
-# Sobe com um único comando: docker compose up --build
-# Todos os serviços trafegam na rede interna "pedidos-net"; apenas o API Gateway
-# e o Postgres (para debug) expõem portas no host.
-
 services:
 
   postgres:

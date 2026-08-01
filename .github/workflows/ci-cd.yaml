@@ -12,7 +12,6 @@ env:
 
 jobs:
 
-  # ---------- 1) Lint + testes: roda em toda PR e todo push ----------
   test:
     name: Lint & Testes
     runs-on: ubuntu-latest
@@ -41,7 +40,7 @@ jobs:
         run: |
           if [ -d tests ]; then pytest -q; else echo "sem testes automatizados neste serviço ainda"; fi
 
-  # ---------- 2) Scan de segurança da imagem (opcional, mas recomendado) ----------
+
   security-scan:
     name: Scan de vulnerabilidades (Trivy)
     needs: test
@@ -60,9 +59,7 @@ jobs:
         with:
           image-ref: scan-${{ matrix.service }}:ci
           severity: "CRITICAL,HIGH"
-          exit-code: "0"   # não quebra o pipeline no MVP; recomenda-se "1" em produção madura
-
-  # ---------- 3) Build + publicação das imagens (apenas na branch main) ----------
+          exit-code: "0"  
   build-and-push:
     name: Build & Push das imagens
     needs: [test, security-scan]
@@ -93,7 +90,6 @@ jobs:
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.service }}:${{ github.sha }}
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.service }}:latest
 
-  # ---------- 4) Deploy no cluster (staging automático; produção com aprovação manual) ----------
   deploy-staging:
     name: Deploy em Staging
     needs: build-and-push
@@ -122,12 +118,11 @@ jobs:
           kubectl rollout status deployment/api-gateway -n pedidos-veloz --timeout=120s
           kubectl rollout status deployment/pedidos-service -n pedidos-veloz --timeout=120s
 
-  # ---------- 5) Deploy em produção — requer aprovação manual (gate) via Environment protegido ----------
   deploy-production:
     name: Deploy em Produção
     needs: deploy-staging
     runs-on: ubuntu-latest
-    environment: production   # configure "required reviewers" nas Settings > Environments do GitHub
+    environment: production   
     steps:
       - uses: actions/checkout@v4
 

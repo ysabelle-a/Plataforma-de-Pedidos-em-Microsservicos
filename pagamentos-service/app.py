@@ -17,7 +17,6 @@ log = logging.getLogger(__name__)
 
 SERVICE_NAME = "pagamentos-service"
 VERSION = os.getenv("APP_VERSION", "1.0.0")
-# Simula latência/instabilidade de um provedor externo real
 FALHA_SIMULADA_PCT = float(os.getenv("FALHA_SIMULADA_PCT", "0.05"))
 
 
@@ -40,7 +39,6 @@ def processar_pagamento():
     if valor is None or pedido_id is None:
         return jsonify(erro="valor e pedido_id são obrigatórios"), 400
 
-    # Simula tempo de rede até o provedor externo
     time.sleep(random.uniform(0.05, 0.2))
 
     if random.random() < FALHA_SIMULADA_PCT:

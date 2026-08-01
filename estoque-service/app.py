@@ -16,7 +16,6 @@ log = logging.getLogger(__name__)
 SERVICE_NAME = "estoque-service"
 VERSION = os.getenv("APP_VERSION", "1.0.0")
 
-# "Banco" em memória apenas para demonstração do desafio.
 ESTOQUE = {
     "sku-001": {"nome": "Tenis Runner", "quantidade": 50},
     "sku-002": {"nome": "Camiseta Dry Fit", "quantidade": 120},

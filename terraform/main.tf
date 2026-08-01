@@ -1,14 +1,6 @@
-# Esqueleto de IaC para provisionar a infraestrutura da Loja Veloz na AWS (EKS).
-# Escolhido um provider gerenciado (EKS) em vez de cluster próprio (kubeadm em VMs)
-# porque reduz o esforço operacional de manter o control plane, o que é essencial
-# dado o prazo curto de 4 semanas do MVP e o tamanho da equipe de operações.
-#
-# Este arquivo é um ESQUELETO: os módulos referenciados (terraform-aws-modules) são
-# públicos e amplamente usados em produção, mas os valores (CIDR, tamanhos de instância,
-# tags) devem ser ajustados à realidade da empresa antes do apply.
-
 terraform {
   required_version = ">= 1.6"
+
   required_providers {
     aws = {
       source  = "hashicorp/aws"
@@ -16,13 +8,11 @@ terraform {
     }
   }
 
-  # Backend remoto: o state NUNCA deve ficar local em um projeto de equipe —
-  # perder o arquivo .tfstate local significa perder o rastreamento de toda a infra.
   backend "s3" {
-    bucket         = "pedidos-veloz-terraform-state"   # ajustar por ambiente
+    bucket         = "pedidos-veloz-terraform-state"
     key            = "eks/terraform.tfstate"
     region         = "sa-east-1"
-    dynamodb_table = "pedidos-veloz-terraform-locks"   # lock table evita apply concorrente
+    dynamodb_table = "pedidos-veloz-terraform-locks"
     encrypt        = true
   }
 }
@@ -43,7 +33,7 @@ module "vpc" {
   public_subnets  = var.public_subnet_cidrs
 
   enable_nat_gateway = true
-  single_nat_gateway = var.environment != "production"  # 1 NAT em staging (custo), 1 por AZ em prod
+  single_nat_gateway = var.environment != "production"
 
   tags = local.common_tags
 }
@@ -68,17 +58,11 @@ module "eks" {
     }
   }
 
-  # Cluster Autoscaler complementa o HPA: HPA escala Pods, o Cluster Autoscaler
-  # escala os NÓS quando não há mais capacidade para agendar novos Pods.
   cluster_endpoint_public_access = true
 
   tags = local.common_tags
 }
 
-# Banco de dados gerenciado (RDS) — alternativa recomendada ao Postgres em StatefulSet
-# para o ambiente de PRODUÇÃO, já que gerenciar backup/failover de banco dentro do
-# próprio cluster aumenta o risco operacional. Em dev/staging, o StatefulSet do
-# k8s/base/postgres.yaml é suficiente e mais barato.
 module "rds_postgres" {
   source  = "terraform-aws-modules/rds/aws"
   version = "~> 6.0"
@@ -96,11 +80,11 @@ module "rds_postgres" {
   username = "pedidos_user"
   port     = 5432
 
-  multi_az               = var.environment == "production"
+  multi_az                = var.environment == "production"
   backup_retention_period = 7
 
   vpc_security_group_ids = [module.vpc.default_security_group_id]
-  subnet_ids              = module.vpc.private_subnets
+  subnet_ids             = module.vpc.private_subnets
 
   tags = local.common_tags
 }

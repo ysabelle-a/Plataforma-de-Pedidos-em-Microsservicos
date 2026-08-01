@@ -94,7 +94,6 @@ def criar_pedido():
     pedido_id = str(uuid.uuid4())
     log.info("evento=PedidoRecebido pedido_id=%s sku=%s quantidade=%s", pedido_id, sku, quantidade)
 
-    # 1) Reserva de estoque (síncrono)
     try:
         resp_estoque = requests.post(
             f"{ESTOQUE_URL}/estoque/{sku}/reservar", json={"quantidade": quantidade}, timeout=3
@@ -106,7 +105,6 @@ def criar_pedido():
     if resp_estoque.status_code != 200:
         return jsonify(erro="falha na reserva de estoque", detalhe=resp_estoque.json()), 409
 
-    # 2) Processamento de pagamento (síncrono)
     try:
         resp_pagamento = requests.post(
             f"{PAGAMENTOS_URL}/pagamentos", json={"pedido_id": pedido_id, "valor": valor}, timeout=5
@@ -131,8 +129,7 @@ def criar_pedido():
         )
     conn.close()
 
-    # 3) Publica evento de domínio (aqui simulado via log estruturado;
-    #    em um cenário com fila real, isso seria um publish em um tópico "PedidoCriado")
+
     log.info(
         "evento=PedidoCriado pedido_id=%s status=%s transacao_id=%s", pedido_id, status, transacao_id
     )

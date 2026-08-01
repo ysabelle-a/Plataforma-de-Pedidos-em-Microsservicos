@@ -1,9 +1,3 @@
-# HPA (Horizontal Pod Autoscaler) escala o NÚMERO DE RÉPLICAS conforme uso de CPU/memória.
-# Optamos por HPA (não VPA) porque os serviços são stateless e a demanda da Loja Veloz
-# é de PICOS DE TRÁFEGO (campanhas promocionais) — o gargalo é volume de requisições
-# concorrentes, não o tamanho de um único Pod. VPA seria mais adequado para cargas com
-# padrão de consumo por Pod crescente e previsível (ex.: workloads batch), não é o caso aqui.
-
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

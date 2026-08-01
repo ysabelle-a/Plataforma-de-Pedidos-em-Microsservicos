@@ -7,9 +7,7 @@ metadata:
     app: api-gateway
 spec:
   replicas: 2
-  # Estratégia Rolling Update: substitui os Pods gradualmente, sem downtime.
-  # maxUnavailable: 0 garante que a capacidade nunca caia abaixo do desejado durante o deploy.
-  # maxSurge: 1 permite subir 1 Pod extra temporariamente para acelerar a troca.
+  
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -63,8 +61,7 @@ spec:
     - port: 8080
       targetPort: 8080
 ---
-# Ingress expõe o gateway externamente. Requer um Ingress Controller instalado no cluster
-# (ex.: ingress-nginx) e, idealmente, cert-manager para TLS automático via Let's Encrypt.
+
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

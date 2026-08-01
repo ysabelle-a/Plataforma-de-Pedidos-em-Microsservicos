@@ -3,7 +3,6 @@ global:
   evaluation_interval: 15s
 
 scrape_configs:
-  # Descoberta automática de todos os Pods do namespace pedidos-veloz que expõem /metrics
   - job_name: "pedidos-veloz-pods"
     kubernetes_sd_configs:
       - role: pod
